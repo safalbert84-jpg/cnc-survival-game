@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Выживи на смене | ЧПУ</title>
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0f1115;
+            --panel-bg: #1c1f24;
+            --text-main: #d1d5db;
+            --text-muted: #6b7280;
+            --accent-yellow: #fbbf24;
+            --accent-orange: #f97316;
+            --accent-green: #10b981;
+            --accent-red: #ef4444;
+            --border-dark: #08090a;
+            --border-light: #2d3239;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            /* Глубокий градиент + текстура шума */
+            background-image: 
+                url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.05'/%3E%3C/svg%3E"),
+                radial-gradient(circle at 50% 40%, #222730 0%, #0f1115 80%);
+            color: var(--text-main);
+            font-family: 'Roboto Mono', monospace;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            user-select: none;
+            position: relative;
+        }
+
+        /* Виньетка по краям */
+        body::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            box-shadow: inset 0 0 100px rgba(0,0,0,0.8);
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* ВЕРХНЯЯ ПАНЕЛЬ (HUD) */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 15px;
+            background: linear-gradient(180deg, rgba(30, 34, 40, 0.9) 0%, rgba(20, 22, 26, 0.9) 100%);
+            border-bottom: 1px solid var(--border-light);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.6);
+            font-family: 'Oswald', sans-serif;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            position: relative;
+            z-index: 2;
+        }
+
+        /* Декоративные болты на панели */
+        .header::before, .header::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #000;
+            box-shadow: inset 0 1px 2px rgba(255,255,255,0.2);
+        }
+        .header::before { left: 6px; }
+        .header::after { right: 6px; }
+
+        .stat-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+        }
+
+        .stat-value {
+            font-family: 'Roboto Mono', monospace;
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+
+        .led {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            margin-left: 4px;
+            vertical-align: middle;
+        }
+        .led-green { background: var(--accent-green); box-shadow: 0 0 8px var(--accent-green); }
+        .led-yellow { background: var(--accent-yellow); box-shadow: 0 0 8px var(--accent-yellow); }
+        .led-red { background: var(--accent-red); box-shadow: 0 0 8px var(--accent-red); }
+
+        .text-green { color: var(--accent-green); }
+        .text-orange { color: var(--accent-orange); }
+        .text-red { color: var(--accent-red); }
+
+        /* ИГРОВОЕ ПОЛЕ */
+        .game-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            justify-content: center;
+            position: relative;
+            z-index: 2;
+        }
+
+        /* КАРТОЧКА */
+        .card {
+            background: linear-gradient(135deg, rgba(35, 39, 45, 0.95) 0%, rgba(25, 28, 32, 0.95) 100%);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-bottom: 3px solid var(--border-dark);
+            border-radius: 6px;
+            padding: 25px 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: absolute;
+            left: 15px;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%) scale(1);
+            opacity: 1;
+        }
+
+        /* Желтая предупреждающая полоса */
+        .card::before {
+            content: '';
+            position: absolute;
+            top: -1px; left: -1px; right: -1px;
+            height: 4px;
+            border-radius: 6px 6px 0 0;
+            background: repeating-linear-gradient(
+                45deg,
+                var(--accent-yellow),
+                var(--accent-yellow) 10px,
+                #111 10px,
+                #111 20px
+            );
+        }
+
+        .card.hidden {
+            transform: translateY(-40%) scale(0.95);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .scenario-text {
+            font-family: 'Oswald', sans-serif;
+            font-size: 20px;
+            line-height: 1.4;
+            font-weight: 500;
+            text-transform: uppercase;
+            color: #fff;
+        }
+
+        .buttons-container {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 10px;
+        }
+
+        /* КНОПКИ ВЫБОРА */
+        button {
+            background: linear-gradient(180deg, #32373f 0%, #23262b 100%);
+            color: #fff;
+            border: 1px solid #111;
+            padding: 16px 20px;
+            font-size: 15px;
+            font-family: 'Oswald', sans-serif;
+            font-weight: 700;
+            text-transform: uppercase;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.1s;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            box-shadow: 0 4px 0 #111, 0 5px 10px rgba(0,0,0,0.4);
+            position: relative;
+        }
+
+        button:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #111, 0 2px 5px rgba(0,0,0,0.4);
+        }
+
+        .btn-marker {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            background: rgba(0,0,0,0.6);
+            border-radius: 3px;
+            font-family: 'Roboto Mono', monospace;
+            color: var(--accent-yellow);
+            box-shadow: inset 0 1px 3px #000;
+        }
+
+        button.negative .btn-marker {
+            color: var(--accent-red);
+        }
+
+        /* БЛОК ПОСЛЕДСТВИЙ */
+        .consequence-box {
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid var(--border-dark);
+            border-left: 3px solid var(--accent-green);
+            padding: 15px;
+            border-radius: 4px;
+            font-size: 14px;
+            line-height: 1.5;
+            color: #a1a1aa;
+        }
+
+        .consequence-box.negative {
+            border-left-color: var(--accent-red);
+            color: #fca5a5;
+        }
+
+        /* КНОПКА ДАЛЬШЕ */
+        .footer-btn {
+            background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%);
+            border: 1px solid #7c2d12;
+            justify-content: center;
+            box-shadow: 0 4px 0 #431407, 0 5px 10px rgba(0,0,0,0.5);
+            margin-top: 10px;
+            color: #fff;
+        }
+        
+        .footer-btn:active {
+            box-shadow: 0 0 0 #431407, 0 2px 5px rgba(0,0,0,0.5);
+        }
+
+        /* ЭКРАН КОНЦА ИГРЫ */
+        .game-over-screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            height: 100%;
+            padding: 20px;
+            background: rgba(15, 17, 21, 0.95);
+            border: 1px solid var(--accent-red);
+            border-radius: 8px;
+            box-shadow: 0 0 50px rgba(239, 68, 68, 0.2), inset 0 0 30px rgba(239, 68, 68, 0.1);
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 10;
+        }
+
+        .game-over-screen h1 {
+            font-family: 'Oswald', sans-serif;
+            color: var(--accent-red);
+            font-size: 32px;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            text-shadow: 0 0 10px rgba(239, 68, 68, 0.5);
+        }
+        
+        .game-over-screen h1.win {
+            color: var(--accent-green);
+            text-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
+        }
+        
+        .final-score {
+            font-family: 'Roboto Mono', monospace;
+            font-size: 16px;
+            line-height: 1.6;
+            margin-bottom: 30px;
+            color: var(--text-main);
+            background: rgba(0,0,0,0.6);
+            padding: 15px;
+            border-radius: 4px;
+            border: 1px solid #333;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header" id="header">
+        <div class="stat-item">
+            <span>Деталь</span>
+            <span class="stat-value text-green" id="shift-counter">01/15</span>
+        </div>
+        <div class="stat-item">
+            <span>Премия <span class="led led-yellow"></span></span>
+            <span class="stat-value text-orange" id="score-counter">0 ₽</span>
+        </div>
+        <div class="stat-item">
+            <span>Ресурс <span class="led led-green" id="status-led"></span></span>
+            <span class="stat-value text-green" id="lives-counter">100%</span>
+        </div>
+    </div>
+
+    <div class="game-container" id="game-container">
+        
+        <div class="card" id="main-card">
+            <div class="scenario-text" id="scenario-text">Загрузка данных...</div>
+            <div class="buttons-container" id="choices-container"></div>
+        </div>
+
+        <div class="game-over-screen" id="game-over">
+            <h1 id="game-over-title">АВАРИЙНАЯ ОСТАНОВКА</h1>
+            <p class="final-score" id="game-over-text">Смена провалена.</p>
+            <button class="footer-btn" id="main-cta-btn">ПЕРЕЗАПУСК СИСТЕМЫ</button>
+        </div>
+    </div>
+
+<script>
+    // Сбалансированный массив ситуаций
+    const scenarios = [
+        {
+            text: "Утро, понедельник. Мастер с бодуна кидает чертеж: «Надо выточить к обеду. Справишься?».",
+            choices: [
+                { text: "Согласиться и пахать", consequence: "Ты пашешь как проклятый. К обеду деталь готова. Премия +5000, но ты не обедал.", score: 5000, health: 0 },
+                { text: "Послать нахуй", consequence: "«Я в обед ем, а не станок ебу». Мастер злится, обещает урезать премию, но ты спокойно идешь курить.", score: -1000, health: 0 }
+            ]
+        },
+        {
+            text: "Оператор снес фрезу за 15 тысяч, потому что «забыл включить СОЖ». Стоит и хлопает глазами.",
+            choices: [
+                { text: "Прикрыть его", consequence: "Скажешь мастеру, что станок заглючил. Оператор твой должник, но если правда вскроется — вылетите оба.", score: 0, health: -1 },
+                { text: "Сдать его", consequence: "Идешь к мастеру и говоришь правду. Оператора лишают премии, а ты получаешь прозвище «стукач».", score: 2000, health: 0 }
+            ]
+        },
+        {
+            text: "Контролерша ОТК бракует идеальную деталь. Говорит: «Тут размер на 0.005 больше, я по линейке вижу!».",
+            choices: [
+                { text: "Спорить и доказывать", consequence: "Достаешь микрометр и тычешь ей в нос. Деталь принимают, но теперь она пишет на тебя жалобы.", score: 1000, health: -1 },
+                { text: "Переделать молча", consequence: "Плюешь, стираешь 5 микрон, тратишь час. Смена проебана, но с ОТК не срешься.", score: -500, health: 0 }
+            ]
+        },
+        {
+            text: "Пятница, 16:55. Ты помыл руки. Мастер: «Клиент приехал, надо доработать деталь, иначе пиздец!».",
+            choices: [
+                { text: "Задержаться", consequence: "Задерживаешься на 2 часа. Мастер обещает отгул, но ты знаешь, что он забудет.", score: 3000, health: -1 },
+                { text: "Послать и уйти", consequence: "«Я уволился нахуй». Уходишь пить пиво, но в понедельник тебя ждет разговор без свидетелей.", score: -2000, health: 0 }
+            ]
+        },
+        {
+            text: "Принесли партию новых фрез. На коробке «Китай», гнутся в руках. Бухгалтер: «Зато дешево!».",
+            choices: [
+                { text: "Поставить в станок", consequence: "Звук «ХРУСТЬ». Фреза разлетается на осколки, деталь запорота. Смена встала нахуй.", score: -5000, health: -1 },
+                { text: "Выкинуть и требовать норм", consequence: "Идешь к технологу и требуешь нормальный инструмент. Тратишь нервы, но деталь делаешь в срок.", score: 0, health: -1 }
+            ]
+        },
+        {
+            text: "Станок выдал ошибку. Рядом сидит старый дед, который знает всё, но сидит с каменным ебалом.",
+            choices: [
+                { text: "Спросить по-хорошему", consequence: "Унижаешься, но получаешь ответ. Дед фыркает: «Молодежь тупая», но помогает.", score: 1000, health: -1 },
+                { text: "Полезть самому", consequence: "Методом тыка стираешь всю программу. Восстанавливаешь с нуля 4 часа.", score: -2000, health: -1 }
+            ]
+        },
+        {
+            text: "Приходит «менеджер по развитию» в белой рубашке: «Почему вы так медленно работаете?».",
+            choices: [
+                { text: "Объяснять про допуски", consequence: "Он кивает, ничего не понимает, но оставляет тебя в покое. Время потрачено.", score: 0, health: -1 },
+                { text: "Вручить ему метлу", consequence: "«Раз ты такой умный, иди стружку подмети». Жалуется директору, но больше в цех не заходит.", score: 1500, health: 0 }
+            ]
+        },
+        {
+            text: "Принимаешь смену. Сменщик клянется, что «всё идеально», но при нажатии «Старт» станок визжит.",
+            choices: [
+                { text: "Догнать и набить ебало", consequence: "Скандал на проходной. С этого дня он сдает смену нормально.", score: 0, health: -1 },
+                { text: "Разбираться самому", consequence: "2 часа ебешься с наладкой. Сменщик дома пьет чай, а ты проклинаешь его.", score: -1000, health: -1 }
+            ]
+        },
+        {
+            text: "3 часа ночи. Цех пустой. Ты клюешь носом. Вдруг слышишь скрежет в темном углу.",
+            choices: [
+                { text: "Пойти проверить", consequence: "Идешь с фонариком, а там кот опрокинул ведро. Сердце колотится, сон как рукой сняло.", score: 0, health: -1 },
+                { text: "Забить и сидеть", consequence: "Скрежет повторяется. Утром выясняется, что заклинило подшипник на соседнем станке.", score: -3000, health: -1 }
+            ]
+        },
+        {
+            text: "Пацан-новичок просит: «Братан, скинь программку, а то мастер орет!».",
+            choices: [
+                { text: "Скинуть", consequence: "Он её запорит, потому что не понял логику, и скажет мастеру, что это ТЫ дал хуйню.", score: -1500, health: -1 },
+                { text: "Послать учить мануал", consequence: "Он обижается, но через неделю сам разбирается и благодарит тебя.", score: 1000, health: 0 }
+            ]
+        },
+        {
+            text: "Идешь по цеху и видишь на полу новую фрезу. Кто-то уронил и не заметил.",
+            choices: [
+                { text: "Поднять себе", consequence: "Через 10 минут тебя ловит слесарь. Скандал, тебя считают вором.", score: -2000, health: -1 },
+                { text: "Отдать мастеру", consequence: "Говорит «Молодец» и выдает премию 300 рублей. Покупаешь шаурму.", score: 300, health: 1 }
+            ]
+        },
+        {
+            text: "Сосед по цеху пришел с запахом перегара: «Братан, прикрой, если мастер спросит».",
+            choices: [
+                { text: "Прикрыть", consequence: "Если токарь накосячит и сломает станок — виноваты будете оба.", score: 0, health: -1 },
+                { text: "Сдать его", consequence: "Токаря отправляют домой. Он на тебя злой, но зато не убился на станке.", score: 1000, health: 0 }
+            ]
+        },
+        {
+            text: "Технолог приносит чертеж, где размеры идут от базы, которую невозможно измерить.",
+            choices: [
+                { text: "Пытаться сделать", consequence: "Делаешь 3 часа, а деталь всё равно бракует ОТК из-за погрешности.", score: -2000, health: -1 },
+                { text: "Идти ругаться", consequence: "Тащишь технолога в цех, заставляешь мерить самому. Он переделывает чертеж.", score: 1500, health: -1 }
+            ]
+        },
+        {
+            text: "Отошел покурить. Возвращаешься — станок ебашит без СОЖ. Оператор ушел пить чай.",
+            choices: [
+                { text: "Спасти деталь", consequence: "Успеваешь нажать «Стоп». Фреза жива, деталь посинела. Споришь с ОТК.", score: 500, health: -1 },
+                { text: "Ждать его", consequence: "Пусть горит. Но фреза уже в мусорке, и оператор скажет, что это ТЫ виноват.", score: -2500, health: -1 }
+            ]
+        },
+        {
+            text: "Конец смены. Мастер: «Слушай, давай завтра выйдешь в ночь? Я премию выпишу».",
+            choices: [
+                { text: "Согласиться", consequence: "Ночью спишь на ходу и чуть не загоняешь фрезу в патрон. Зато премия.", score: 4000, health: -2 },
+                { text: "Послать", consequence: "«У меня выходные». Идешь домой спать, а мастер ищет другого лоха.", score: -1000, health: 1 }
+            ]
+        }
+    ];
+
+    let currentScenarioIndex = 0;
+    let score = 0;
+    let lives = 6; // Баланс: 6 жизней на старте
+
+    const elements = {
+        shiftCounter: document.getElementById('shift-counter'),
+        scoreCounter: document.getElementById('score-counter'),
+        livesCounter: document.getElementById('lives-counter'),
+        statusLed: document.getElementById('status-led'),
+        text: document.getElementById('scenario-text'),
+        choicesContainer: document.getElementById('choices-container'),
+        card: document.getElementById('main-card'),
+        gameOverScreen: document.getElementById('game-over'),
+        gameOverTitle: document.getElementById('game-over-title'),
+        gameOverText: document.getElementById('game-over-text'),
+        mainCtaBtn: document.getElementById('main-cta-btn')
+    };
+
+    function updateUI() {
+        let shiftStr = (currentScenarioIndex + 1).toString().padStart(2, '0');
+        elements.shiftCounter.innerText = `${shiftStr}/15`;
+        
+        elements.scoreCounter.innerText = `${score} ₽`;
+        
+        let healthPercent = Math.max(0, Math.round((lives / 6) * 100));
+        elements.livesCounter.innerText = `${healthPercent}%`;
+        
+        if (healthPercent >= 70) {
+            elements.livesCounter.className = 'stat-value text-green';
+            elements.statusLed.className = 'led led-green';
+        } else if (healthPercent > 30) {
+            elements.livesCounter.className = 'stat-value text-orange';
+            elements.statusLed.className = 'led led-yellow';
+        } else {
+            elements.livesCounter.className = 'stat-value text-red';
+            elements.statusLed.className = 'led led-red';
+        }
+        
+        if (score >= 0) elements.scoreCounter.className = 'stat-value text-orange';
+        else elements.scoreCounter.className = 'stat-value text-red';
+    }
+
+    function renderScenario() {
+        if (currentScenarioIndex >= scenarios.length) {
+            endGame(true);
+            return;
+        }
+
+        const scenario = scenarios[currentScenarioIndex];
+        
+        elements.card.classList.add('hidden');
+
+        setTimeout(() => {
+            elements.text.innerText = scenario.text;
+            elements.choicesContainer.innerHTML = '';
+
+            scenario.choices.forEach((choice, index) => {
+                const btn = document.createElement('button');
+                
+                const marker = document.createElement('div');
+                marker.className = 'btn-marker';
+                marker.innerText = index === 0 ? '+' : '-';
+                btn.appendChild(marker);
+
+                const textNode = document.createTextNode(choice.text);
+                btn.appendChild(textNode);
+
+                if (index === 1) btn.classList.add('negative');
+                
+                btn.onclick = () => handleChoice(choice);
+                elements.choicesContainer.appendChild(btn);
+            });
+
+            updateUI();
+            elements.card.classList.remove('hidden');
+        }, 250);
+    }
+
+    function handleChoice(choice) {
+        score += choice.score;
+        lives += choice.health;
+
+        elements.choicesContainer.innerHTML = '';
+        
+        const consequenceDiv = document.createElement('div');
+        consequenceDiv.className = 'consequence-box';
+        if (choice.score < 0 || choice.health < 0) {
+            consequenceDiv.classList.add('negative');
+        }
+        
+        consequenceDiv.innerHTML = `<span style="color:#6b7280; font-size:12px;">> СИСТЕМА:</span><br><br>${choice.consequence}`;
+        
+        const nextBtn = document.createElement('button');
+        nextBtn.className = 'footer-btn';
+        nextBtn.innerText = 'ПРИНЯТЬ';
+        
+        elements.choicesContainer.appendChild(consequenceDiv);
+        elements.choicesContainer.appendChild(nextBtn);
+
+        updateUI();
+
+        nextBtn.onclick = () => {
+            currentScenarioIndex++;
+            if (lives <= 0) {
+                endGame(false);
+            } else {
+                renderScenario();
+            }
+        };
+    }
+
+    function endGame(isWin) {
+        elements.card.classList.add('hidden');
+        
+        setTimeout(() => {
+            elements.gameOverScreen.style.display = 'flex';
+            
+            // Меняем текст в зависимости от баланса
+            if (isWin) {
+                elements.gameOverTitle.innerText = "СМЕНА ЗАВЕРШЕНА";
+                elements.gameOverTitle.className = "win";
+                
+                if (score >= 15000) {
+                    elements.gameOverText.innerHTML = `Твой баланс: <span class="text-green">${score} ₽</span><br><br>Ты сделал это. Ни одной убитой фрезы, ни одного выговора. Мастер хлопает по плечу и обещает премию. Но завтра снова в 8 утра...`;
+                } else if (score >= 0) {
+                    elements.gameOverText.innerHTML = `Твой баланс: <span class="text-orange">${score} ₽</span><br><br>Ты дожил до конца смены. Премию, конечно, урезали, половину инструмента ты сломал. Но ты жив, и твое «М30» нажато. Завтра опять точить железки.`;
+                } else {
+                    elements.gameOverText.innerHTML = `Твой баланс: <span class="text-red">${score} ₽</span><br><br>Ты дожил до конца, но лучше бы ты этого не делал. Ты запорол столько деталей, что твоей зарплаты не хватит покрыть убытки. Завтра тебя попросят на выход.`;
+                }
+            } else {
+                elements.gameOverTitle.innerText = "АВАРИЙНАЯ ОСТАНОВКА";
+                elements.gameOverTitle.className = "";
+                elements.gameOverText.innerHTML = `Твой баланс: <span class="text-red">${score} ₽</span><br><br>Ресурс исчерпан. Ты наорал на мастера, сломал станок или сошел с ума. Врач сказал: «Вам нельзя на завод». Тебя уволили.`;
+            }
+
+            // Настройка главной кнопки (CTA)
+            elements.mainCtaBtn.innerText = "ХОЧЕШЬ НАУЧИТЬСЯ НЕ КОСЯЧИТЬ? ЖМИ СЮДА";
+            elements.mainCtaBtn.onclick = () => {
+                // СЮДА ВСТАВЬ ССЫЛКУ НА СВОЙ КАНАЛ ИЛИ БОТА
+                window.location.href = "https://t.me/твой_канал"; 
+            };
+
+            // Добавляем маленькую кнопку перезапуска, если её еще нет
+            if (!document.getElementById('retry-btn')) {
+                const retryBtn = document.createElement('button');
+                retryBtn.id = 'retry-btn';
+                retryBtn.innerText = "ПЕРЕЗАПУСТИТЬ СИСТЕМУ";
+                retryBtn.style.marginTop = "10px";
+                retryBtn.style.background = "transparent";
+                retryBtn.style.border = "1px solid #555";
+                retryBtn.style.boxShadow = "none";
+                retryBtn.style.color = "#888";
+                retryBtn.style.fontSize = "12px";
+                retryBtn.onclick = resetGame;
+                elements.gameOverScreen.appendChild(retryBtn);
+            }
+            
+        }, 250);
+    }
+
+    function resetGame() {
+        currentScenarioIndex = 0;
+        score = 0;
+        lives = 6; // Сброс на 6
+        
+        // Возвращаем кнопке её первоначальный вид (на всякий случай)
+        elements.mainCtaBtn.innerText = "ПЕРЕЗАПУСК СИСТЕМЫ";
+        elements.mainCtaBtn.onclick = null; 
+        
+        elements.gameOverScreen.style.display = 'none';
+        renderScenario();
+    }
+
+    // Старт игры
+    renderScenario();
+
+</script>
+</body>
+</html>
